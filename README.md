@@ -1,36 +1,101 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CA Firm Client Management (Secure Multi-User)
 
-## Getting Started
+Production-ready TypeScript web app for CA firms to manage:
+- Clients and assignments
+- Encrypted credential vaults
+- ITR year-wise file storage and previews
+- Team work-status tracking
+- Admin operations and audit logs
 
-First, run the development server:
+## Stack
+- Next.js App Router + TypeScript + Tailwind CSS
+- Supabase (Postgres, Auth, Storage, RLS)
+- AES-256-GCM encryption for vault secrets
 
+## Key Security Features
+- AES-256-GCM encryption before DB insert (`vault_credentials`)
+- No plaintext password storage
+- Vault passwords never returned by list endpoints
+- Audit logging for login, vault reveal/copy, file actions, status updates
+- Row Level Security policies for role + assignment boundaries
+- Signed file URLs (60s expiry)
+- Login rate limiting (5 failed attempts -> 15 min lockout)
+- CSP and hardening headers
+- Zod validation on API payloads
+- Append-only audit table behavior
+
+## Roles
+- `admin`
+  - Manage users and client assignments
+  - Manage settings and deadlines
+  - View audit log
+  - Delete ITR files and soft-delete clients
+- `staff`
+  - Manage assigned clients
+  - Use vault for assigned clients
+  - Update work status/remarks
+
+## Project Structure
+- `src/app/(auth)` - login/reset flows
+- `src/app/(dashboard)` - dashboard pages and modules
+- `src/app/api` - secured API routes
+- `src/components` - reusable UI and module components
+- `src/lib` - auth, supabase clients, crypto, validation, audit utilities
+- `supabase/migrations/001_init.sql` - schema + RLS + storage policies
+- `supabase/seed.sql` - sample seed data
+
+## Setup
+1. Install dependencies:
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+2. Create env file:
+```bash
+cp .env.example .env.local
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+3. Add your Supabase values in `.env.local`:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+- `VAULT_ENCRYPTION_KEY` (32-byte key)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+4. Apply SQL migration:
+- Open Supabase SQL editor
+- Run `supabase/migrations/001_init.sql`
+- Run `supabase/migrations/002_numeric_ids_rebuild.sql` (enforces numeric IDs across all app tables)
+- Run `supabase/seed.sql` (optional)
 
-## Learn More
+5. Auth config in Supabase:
+- Enable Email/Password provider
+- Configure password reset email template
+- Optional: enable MFA/TOTP and enforce via app setting
 
-To learn more about Next.js, take a look at the following resources:
+6. Start app:
+```bash
+npm run dev
+```
+Open `http://localhost:3000`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Storage Path Convention
+ITR files are saved to:
+`clients/{client_id}/itr/{AY}/{filename}`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Bucket used: `itr-files` (private).
 
-## Deploy on Vercel
+## CSV Import
+- Admin panel supports bulk import.
+- Template: `/public/templates/client-import-template.csv`
+- PAN validation enforced (`AAAAA9999A`).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Deployment (Vercel)
+1. Push repo to GitHub.
+2. Import project in Vercel.
+3. Add the same env vars in Vercel Project Settings.
+4. Deploy.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Notes
+- This app uses `proxy.ts` (Next.js middleware replacement).
+- Optional reminder emails can be added via Supabase Edge Functions + Resend/SendGrid.
+- Ensure Supabase Auth JWT includes role metadata if you want strict proxy-level role gating; DB and page-level checks are already enforced.
